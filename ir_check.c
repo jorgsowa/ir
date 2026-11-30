@@ -384,6 +384,15 @@ bool ir_check(const ir_ctx *ctx)
 					} else if (-use >= ctx->consts_count) {
 						fprintf(stderr, "ir_base[%d].ops[%d] constant reference (%d) is out of range\n", i, j, use);
 						ok = 0;
+					} else if (j == 2
+					 && (insn->op == IR_SHL
+					  || insn->op == IR_SHR
+					  || insn->op == IR_SAR
+					  || insn->op == IR_ROL
+					  || insn->op == IR_ROR)
+					 && IR_IS_SYM_CONST(ctx->ir_base[use].op)) {
+						fprintf(stderr, "ir_base[%d].ops[%d] shift amount (%d) must not be a symbolic constant\n", i, j, use);
+						ok = 0;
 					}
 				} else {
 					if (use >= ctx->insns_count) {
