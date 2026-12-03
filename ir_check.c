@@ -157,6 +157,24 @@ static bool ir_check_is_addr(ir_type type)
 //???	return ir_check_types_compatible(IR_ADDR, type);
 }
 
+static bool ir_check_ref_in_range(const ir_ctx *ctx, ir_ref ref)
+{
+	return ref < ctx->insns_count && ref > -ctx->consts_count;
+}
+
+static bool ir_check_input_refs_in_range(const ir_ctx *ctx, const ir_insn *insn)
+{
+	ir_ref j, n = ir_input_edges_count(ctx, insn);
+	const ir_ref *p;
+
+	for (j = 1, p = insn->ops + 1; j <= n; j++, p++) {
+		if (!ir_check_ref_in_range(ctx, *p)) {
+			return 0;
+		}
+	}
+	return 1;
+}
+
 /* returns the description of the expected input, or NULL if the input is valid */
 static const char *ir_check_input_type(const ir_ctx *ctx, const ir_insn *insn, int j, ir_ref input)
 {
@@ -414,9 +432,11 @@ static const char *ir_check_input_type(const ir_ctx *ctx, const ir_insn *insn, i
 		case IR_CASE_VAL:
 		case IR_CASE_RANGE:
 			if (ctx->ir_base[insn->op1].op == IR_SWITCH) {
-				ir_type cond_type = ctx->ir_base[ctx->ir_base[insn->op1].op2].type;
+				ir_ref cond = ctx->ir_base[insn->op1].op2;
 
-				if (input_type != cond_type) return "the same type as SWITCH condition";
+				/* an out-of-range SWITCH condition is reported for the SWITCH itself */
+				if (ir_check_ref_in_range(ctx, cond)
+				 && input_type != ctx->ir_base[cond].type) return "the same type as SWITCH condition";
 			} else {
 				if (!IR_IS_TYPE_INT(input_type)) return "an integer";
 			}
@@ -468,7 +488,7 @@ bool ir_check(const ir_ctx *ctx)
 	ir_insn *insn, *use_insn;
 	ir_type type;
 	uint32_t flags;
-	bool ok = 1;
+	bool ok = 1, refs_in_range;
 	ir_check_ctx check_ctx;
 	ir_ref last_bb_start = IR_UNUSED;
 	ir_ref last_control = IR_UNUSED;
@@ -492,6 +512,8 @@ bool ir_check(const ir_ctx *ctx)
 			break;
 		}
 		flags = ir_op_flags[insn->op];
+		/* checks that look through operands are skipped when some operand is out of range */
+		refs_in_range = ir_check_input_refs_in_range(ctx, insn);
 
 		if (flags & IR_OP_FLAG_DATA) {
 			IR_ASSERT((flags & (IR_OP_FLAG_MEM|IR_OP_FLAG_CONTROL)) == 0);
@@ -659,7 +681,8 @@ bool ir_check(const ir_ctx *ctx)
 				} else if (insn->op1 != last_control) {
 					if ((ctx->flags & IR_NO_OPT)
 					 && ((insn->op == IR_ALLOCA && IR_IS_CONST_REF(insn->op2))
-					  || (ctx->ir_base[insn->op1].op == IR_ALLOCA && IR_IS_CONST_REF(ctx->ir_base[insn->op1].op2))
+					  || (ir_check_ref_in_range(ctx, insn->op1)
+					   && ctx->ir_base[insn->op1].op == IR_ALLOCA && IR_IS_CONST_REF(ctx->ir_base[insn->op1].op2))
 					  || (ctx->ir_base[last_control].op == IR_ALLOCA && IR_IS_CONST_REF(ctx->ir_base[last_control].op2)))) {
 						/* When compile with -O0, STATIC_ALLOCA may be anywere */
 					} else {
@@ -706,10 +729,10 @@ bool ir_check(const ir_ctx *ctx)
 					if (IR_OPND_KIND(flags, j) != IR_OPND_DATA) {
 						fprintf(stderr, "ir_base[%d].ops[%d] reference (%d) must not be constant\n", i, j, use);
 						ok = 0;
-					} else if (-use >= ctx->consts_count) {
+					} else if (use <= -ctx->consts_count) {
 						fprintf(stderr, "ir_base[%d].ops[%d] constant reference (%d) is out of range\n", i, j, use);
 						ok = 0;
-					} else if (!ir_check_input(ctx, i, insn, j, use)) {
+					} else if (refs_in_range && !ir_check_input(ctx, i, insn, j, use)) {
 						ok = 0;
 					}
 				} else {
@@ -730,11 +753,13 @@ bool ir_check(const ir_ctx *ctx)
 							}
 							if ((ctx->flags2 & IR_LINEAR)
 							 && use >= i
-							 && !(insn->op == IR_PHI && ctx->ir_base[insn->op1].op == IR_LOOP_BEGIN)) {
+							 && !(insn->op == IR_PHI
+							  && (!ir_check_ref_in_range(ctx, insn->op1)
+							   || ctx->ir_base[insn->op1].op == IR_LOOP_BEGIN))) {
 								fprintf(stderr, "ir_base[%d].ops[%d] invalid forward reference (%d)\n", i, j, use);
 								ok = 0;
 							}
-							if (!ir_check_input(ctx, i, insn, j, use)) {
+							if (refs_in_range && !ir_check_input(ctx, i, insn, j, use)) {
 								ok = 0;
 							}
 							if ((ctx->flags2 & IR_LINEAR)
@@ -817,6 +842,7 @@ bool ir_check(const ir_ctx *ctx)
 
 		switch (insn->op) {
 			case IR_PHI:
+				if (!refs_in_range) break;
 				if (insn->inputs_count != ctx->ir_base[insn->op1].inputs_count + 1) {
 					fprintf(stderr, "ir_base[%d] inconsistent PHI inputs_count (%d != %d)\n",
 						i, insn->inputs_count, ctx->ir_base[insn->op1].inputs_count + 1);
@@ -827,6 +853,7 @@ bool ir_check(const ir_ctx *ctx)
 			case IR_LOAD_v:
 			case IR_STORE:
 			case IR_STORE_v:
+				if (!refs_in_range) break;
 				type = ctx->ir_base[insn->op2].type;
 				if (type != IR_ADDR
 				 && (!IR_IS_TYPE_INT(type) || ir_type_size[type] != ir_type_size[IR_ADDR])) {
@@ -839,6 +866,7 @@ bool ir_check(const ir_ctx *ctx)
 			case IR_VLOAD_v:
 			case IR_VSTORE:
 			case IR_VSTORE_v:
+				if (!refs_in_range) break;
 				if (ctx->ir_base[insn->op2].op != IR_VAR) {
 					fprintf(stderr, "ir_base[%d].op2 must be 'VAR' (%s)\n",
 						i, ir_op_name[ctx->ir_base[insn->op2].op]);
@@ -846,6 +874,7 @@ bool ir_check(const ir_ctx *ctx)
 				}
 				break;
 			case IR_RETURN:
+				if (!refs_in_range) break;
 				if (ctx->ret_type != (insn->op2 ? ctx->ir_base[insn->op2].type : IR_VOID)) {
 					fprintf(stderr, "ir_base[%d].type incompatible return type\n", i);
 					ok = 0;

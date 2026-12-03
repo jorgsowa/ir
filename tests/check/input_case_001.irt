@@ -1,0 +1,19 @@
+--TEST--
+CASE_VAL must match SWITCH condition type
+--CODE--
+{
+	int64_t c_4 = 1;
+	l_1 = START(l_5);
+	int32_t d_2 = PARAM(l_1, "a", 1);
+	l_3 = SWITCH(l_1, d_2);
+	l_4 = CASE_VAL(l_3, c_4);
+	l_5 = RETURN(l_4);
+	l_6 = CASE_DEFAULT(l_3);
+	l_7 = RETURN(l_6);
+}
+--EXPECT--
+ir_base[4].ops[2] (-4) must be the same type as SWITCH condition (instruction CASE_VAL)
+ERROR: IR check failed
+ERROR: function compilation failed at line 11
+
+exit code = 2

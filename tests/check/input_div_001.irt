@@ -1,0 +1,16 @@
+--TEST--
+DIV operand types are checked when its guard is unused
+--CODE--
+{
+	l_1 = START(l_3);
+	int32_t d_2 = PARAM(l_1, "a", 1);
+	int64_t d_3 = PARAM(l_1, "b", 2);
+	int32_t d_4 = DIV(d_2, d_3);
+	l_3 = RETURN(l_1, d_4);
+}
+--EXPECT--
+ir_base[4].ops[2] (3) must be the same type as result (instruction DIV)
+ERROR: IR check failed
+ERROR: function compilation failed at line 8
+
+exit code = 2
