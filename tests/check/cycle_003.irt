@@ -1,0 +1,16 @@
+--TEST--
+Instruction must not be its own control input
+--ARGS--
+--no-abort-on-error --verify-ir -O1 -fsyntax-only
+--CODE--
+{
+	l_1 = START(l_3);
+	uintptr_t d_2, l_2 = TLS_ADDR(l_2, -1, 0);
+	l_3 = RETURN(l_1, d_2);
+}
+--EXPECT--
+ir_base[2].ops[1] reference (2) forms a control cycle without PHI
+ERROR: IR check failed
+ERROR: function compilation failed at line 6
+
+exit code = 2

@@ -1,0 +1,19 @@
+--TEST--
+CALL argument must not depend on a later CALL in the same chain
+--ARGS--
+--no-abort-on-error --verify-ir -O1 -fsyntax-only
+--CODE--
+{
+	uintptr_t c_1 = func printf(uintptr_t, ...): int32_t;
+	l_1 = START(l_5);
+	uintptr_t d_2 = PARAM(l_1, "p", 1);
+	int32_t d_3, l_3 = CALL/1(l_1, c_1, d_4);
+	int32_t d_4, l_4 = CALL/1(l_3, c_1, d_2);
+	l_5 = RETURN(l_4, d_3);
+}
+--EXPECT--
+ir_base[4].ops[1] reference (3) forms a control cycle without PHI
+ERROR: IR check failed
+ERROR: function compilation failed at line 9
+
+exit code = 2

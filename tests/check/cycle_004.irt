@@ -1,0 +1,16 @@
+--TEST--
+Unreachable control loop without LOOP_BEGIN is allowed
+--ARGS--
+--no-abort-on-error --verify-ir -O1 -fsyntax-only
+--CODE--
+{
+	int32_t c_1 = 0;
+	bool c_2 = 0;
+	l_1 = START(l_8);
+	l_2 = IF(l_3, c_2);
+	l_3 = IF_TRUE(l_2);
+	l_4 = IF_FALSE(l_2);
+	l_5 = RETURN(l_4, c_1);
+	l_8 = RETURN(l_1, c_1, l_5);
+}
+--EXPECT--
