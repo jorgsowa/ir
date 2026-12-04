@@ -1,0 +1,22 @@
+--TEST--
+Operand must not reference a NOP
+--ARGS--
+--no-abort-on-error --verify-ir -O1 -fsyntax-only
+--CODE--
+{
+	uintptr_t c_1 = 0;
+	int32_t c_2 = 1;
+	int32_t c_3 = 2;
+	l_1 = START(l_6);
+	uintptr_t d_2 = PARAM(l_1, "p", 1);
+	l_3 = STORE(l_1, d_2, c_2);
+	l_4 = STORE(l_3, d_2, c_3);
+	l_5 = STORE(l_3, d_2, c_3);
+	l_6 = RETURN(l_5);
+}
+--EXPECT--
+ir_base[5].ops[1] reference (3) must not be NOP
+ERROR: IR check failed
+ERROR: function compilation failed at line 12
+
+exit code = 2

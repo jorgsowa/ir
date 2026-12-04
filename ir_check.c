@@ -816,6 +816,11 @@ bool ir_check(const ir_ctx *ctx)
 						continue;
 					}
 					use_insn = &ctx->ir_base[use];
+					if (use_insn->op == IR_NOP) {
+						fprintf(stderr, "ir_base[%d].ops[%d] reference (%d) must not be NOP\n", i, j, use);
+						ok = 0;
+						continue;
+					}
 					switch (IR_OPND_KIND(flags, j)) {
 						case IR_OPND_DATA:
 							if (!(ir_op_flags[use_insn->op] & IR_OP_FLAG_DATA)) {
