@@ -814,6 +814,14 @@ bool ir_check(const ir_ctx *ctx)
 							ok = 0;
 						}
 						break;
+					case IR_REDUCE:
+						if (insn->op2 != IR_ADD && insn->op2 != IR_MUL
+						 && insn->op2 != IR_AND && insn->op2 != IR_OR && insn->op2 != IR_XOR
+						 && insn->op2 != IR_MIN && insn->op2 != IR_MAX) {
+							fprintf(stderr, "ir_base[%d].op2 must be ADD, MUL, AND, OR, XOR, MIN or MAX (instruction %s)\n", i, ir_op_name[insn->op]);
+							ok = 0;
+						}
+						break;
 					case IR_REPLACE:
 					case IR_SPLAT:
 					case IR_SHUFFLE:
